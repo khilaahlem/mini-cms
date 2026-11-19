@@ -58,3 +58,8 @@ Après un clone, reconstruire la base avec `php artisan migrate:fresh --seed`. A
 ![Formulaire de modification avec la catégorie et les tags](screenshots/s08-formulaire-relations.png)
 
 ![Page des articles d'une catégorie](screenshots/s08-page-categorie.png)
+### Session 09
+
+![Page d'un article avec le message flash « Article créé. »](screenshots/s09-message-flash.png)
+
+![Page Article introuvable pour un identifiant inexistant](screenshots/s09-article-introuvable.png)
