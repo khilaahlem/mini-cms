@@ -107,3 +107,22 @@ Back-office des catégories et des tags, messages de validation en français, pa
 ![Formulaire de catégorie envoyé vide, avec les messages de validation en français](screenshots/s10-validation.png)
 
 ![Page 404 du site pour une adresse inconnue](screenshots/s10-404.png)
+
+## État actuel (session 11)
+
+- Colonne `role` sur `users` : `author` par défaut, `admin` pour les comptes nommés par le seeder. La fabrique propose les états `admin()` et `author()`.
+- Authentification manuelle : page `/connexion`, `Auth::attempt()`, régénération de la session à la connexion et invalidation à la déconnexion (`/deconnexion`).
+- Écriture des articles réservée aux utilisateurs connectés ; un auteur ne peut modifier, publier ou supprimer que ses propres articles, tandis qu'un administrateur peut gérer tous les articles.
+- Gates `manage-categories` et `manage-tags` réservés aux administrateurs ; `PostPolicy` protège les actions sur un article.
+- Les boutons d'action sont filtrés avec `@auth` et `@can`, mais le contrôleur et la policy refusent aussi les requêtes forgées.
+- Tests Pest : `AuthenticationTest` et `AuthorizationTest`, en plus des tests des sessions précédentes.
+
+## Routes d'authentification (session 11)
+
+| Méthode | URI | Nom | Action |
+|---|---|---|---|
+| GET | `/connexion` | `login` | `LoginController@create` |
+| POST | `/connexion` | `login.store` | `LoginController@store` |
+| POST | `/deconnexion` | `logout` | `LoginController@destroy` |
+
+Les routes `posts.create`, `posts.store`, `posts.edit`, `posts.update`, `posts.destroy`, `posts.publication` et tout le préfixe `/admin` exigent une connexion. Les routes `/admin` exigent en plus un compte administrateur.
