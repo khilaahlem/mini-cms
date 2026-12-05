@@ -126,3 +126,35 @@ Back-office des catégories et des tags, messages de validation en français, pa
 | POST | `/deconnexion` | `logout` | `LoginController@destroy` |
 
 Les routes `posts.create`, `posts.store`, `posts.edit`, `posts.update`, `posts.destroy`, `posts.publication` et tout le préfixe `/admin` exigent une connexion. Les routes `/admin` exigent en plus un compte administrateur.
+
+## État actuel (session 12)
+
+- Middleware `admin` (`App\Http\Middleware\EnsureUserIsAdmin`) enregistré dans `bootstrap/app.php` et appliqué à tout le préfixe `/admin` : un visiteur est redirigé vers `/connexion`, un auteur reçoit une réponse `403`.
+- `PostPolicy` couvre désormais chaque action : `viewAny`, `view`, `create`, `update`, `delete` et `publish`.
+  - `viewAny` et la lecture d'un article publié restent publics.
+  - Un brouillon n'est visible que par son auteur et par les administrateurs.
+  - La liste `/posts` n'affiche que les articles publiés et, pour un auteur connecté, ses propres brouillons (scope `Post::visibleTo()`).
+- Le Gate `manage-tags` est vérifié dans `TagController`, dans les Form Requests `StoreTagRequest`/`UpdateTagRequest` et dans le menu ; `manage-categories` suit le même chemin pour les catégories.
+- Les Form Requests des articles (`StorePostRequest`, `UpdatePostRequest`) autorisent l'action via la policy, en plus du contrôleur.
+- Tests Pest : 46 tests, dont `AuthenticationTest` et `AuthorizationTest` qui couvrent visiteur, auteur et administrateur (`actingAs`, `assertForbidden`, `assertRedirect(route('login'))`).
+
+## Comparaison avec le starter kit Livewire
+
+Le starter kit officiel `laravel new --livewire` fournit une authentification complète et prête à l'emploi. Mini-CMS a été construit à la main pour comprendre les mêmes mécanismes.
+
+| Point | Starter kit Livewire | Mini-CMS (session 12) |
+|---|---|---|
+| Support | Laravel + Livewire/Volt + Flux UI | Laravel + contrôleurs et vues Blade classiques |
+| Inscription | Page `/register` fournie | Absente : les comptes viennent du seeder |
+| Connexion | Composant Livewire, `Auth::attempt()` | `LoginController` + `LoginRequest`, `Auth::attempt()` |
+| Déconnexion | Action Livewire | `POST /deconnexion` avec invalidation de session |
+| Réinitialisation du mot de passe | Fournie (`password.request`, e-mail, jeton) | Absente |
+| Vérification de l'e-mail | Fournie | Absente |
+| Double authentification / passkeys | Fournie | Absente |
+| Gestion du profil | Page profil et suppression de compte | Absente |
+| Hachage des mots de passe | `Hash` / cast `hashed` | Cast `hashed` du modèle `User` |
+| Protection des routes | Middleware `auth`, `verified`, `password.confirm` | Middleware `auth`, `writable`, `admin` maison |
+| Rôles et permissions | Non fournis par défaut | Colonne `role`, Gates et `PostPolicy` |
+| Vérification CSRF | Fournie par le middleware web | Fournie par le middleware web |
+
+En résumé, le starter kit privilégie l'exhaustivité (inscription, vérification, réinitialisation, 2FA, profil) et l'interface Livewire, tandis que Mini-CMS se concentre sur une authentification par session minimale et sur l'autorisation métier (rôles, Gates, policies), avec un contrôle explicite dans les contrôleurs et les Form Requests.
