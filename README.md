@@ -158,3 +158,68 @@ Le starter kit officiel `laravel new --livewire` fournit une authentification co
 | Vérification CSRF | Fournie par le middleware web | Fournie par le middleware web |
 
 En résumé, le starter kit privilégie l'exhaustivité (inscription, vérification, réinitialisation, 2FA, profil) et l'interface Livewire, tandis que Mini-CMS se concentre sur une authentification par session minimale et sur l'autorisation métier (rôles, Gates, policies), avec un contrôle explicite dans les contrôleurs et les Form Requests.
+
+## État actuel (session 13) : API REST en lecture seule
+
+`php artisan install:api` a ajouté l'infrastructure suivante :
+
+- `routes/api.php`, chargé automatiquement avec le préfixe `/api` et le groupe de middlewares `api` par `bootstrap/app.php` (`api: __DIR__.'/../routes/api.php'`).
+- **Laravel Sanctum** (`laravel/sanctum`) et son fichier `config/sanctum.php`, la migration `create_personal_access_tokens_table` et le trait `Laravel\Sanctum\HasApiTokens` sur le modèle `User`. Sanctum n'est pas utilisé par les routes en lecture seule, mais il est prêt pour une authentification par jeton.
+- La route d'exemple `GET /api/user` (`auth:sanctum`) a été remplacée par les ressources en lecture seule ci-dessous.
+
+L'API expose uniquement des articles publiés au public. Un auteur connecté voit aussi ses propres brouillons, et un administrateur voit tout, grâce au scope `Post::visibleTo()` et à `PostPolicy@view`.
+
+### Routes de l'API
+
+| Méthode | URI | Nom | Action |
+|---|---|---|---|
+| GET | `/api/posts` | `api.posts.index` | `Api\PostController@index` |
+| GET | `/api/posts/{post}` | `api.posts.show` | `Api\PostController@show` |
+| GET | `/api/categories` | `api.categories.index` | `Api\CategoryController@index` |
+| GET | `/api/categories/{category}` | `api.categories.show` | `Api\CategoryController@show` |
+
+Les routes sont déclarées avec `Route::apiResource(...)->only(['index', 'show'])` dans un groupe `Route::name('api.')`, ce qui évite les collisions avec les noms des routes web (`posts.show`, `categories.show`, etc.).
+
+### Mise en forme des réponses
+
+- `App\Http\Resources\PostResource` : `id`, `title`, `slug`, `excerpt`, `body`, `is_published`, dates ISO 8601, auteur, catégorie et tags.
+- `App\Http\Resources\CategoryResource` : `id`, `name`, `slug`, `posts_count`, dates ISO 8601 et `posts` lorsque la relation est chargée.
+- Les relations utilisent `whenLoaded()` : elles n'apparaissent que si le contrôleur les a chargées avec `with()` / `load()`.
+- Les dates sont converties avec `toIso8601String()` (`2026-11-19T13:56:03+00:00`).
+- Les listes utilisent `paginate(10)` et `PostResource::collection()` / `CategoryResource::collection()` : la réponse contient `data`, `links` et `meta`.
+- Le paramètre de requête `per_page` (entier de 1 à 50) permet d'ajuster la pagination ; une valeur invalide renvoie `422`.
+
+### Appeler l'API avec curl.exe (Windows)
+
+Dans PowerShell, `curl` est un alias de `Invoke-WebRequest`. Il faut donc appeler explicitement `curl.exe` et envoyer `Accept: application/json`.
+
+```powershell
+# Liste paginée des articles publiés
+curl.exe -s -H "Accept: application/json" http://127.0.0.1:8000/api/posts
+
+# Un article précis
+curl.exe -s -H "Accept: application/json" http://127.0.0.1:8000/api/posts/1
+
+# Liste des catégories
+curl.exe -s -H "Accept: application/json" http://127.0.0.1:8000/api/categories
+```
+
+Codes d'erreur JSON à observer :
+
+| Situation | Statut | Corps |
+|---|---|---|
+| Article inconnu (`/api/posts/999999`) | `404` | `{"message":"No query results for model ..."}` |
+| Brouillon demandé par un visiteur (`/api/posts/{brouillon}`) | `403` | `{"message":"This action is unauthorized."}` |
+| `per_page` invalide (`/api/posts?per_page=abc`) | `422` | `{"message":"...","errors":{"per_page":[...]}}` |
+
+### Appeler l'API avec Postman
+
+1. Créer une collection « Mini-CMS — API ».
+2. Ajouter une requête `GET http://127.0.0.1:8000/api/posts`.
+3. Dans l'onglet **Headers**, ajouter `Accept` = `application/json`.
+4. Envoyer, puis vérifier la réponse paginée (`data`, `links`, `meta`).
+5. Dupliquer la requête pour `/api/posts/1`, `/api/posts/999999`, `/api/posts?per_page=abc`, `/api/categories` et `/api/categories/1`.
+
+### Tests de l'API
+
+`tests/Feature/ApiTest.php` couvre les réponses paginées, les relations `whenLoaded`, les dates ISO 8601, les brouillons (`403`), les ressources inconnues (`404`) et la validation `per_page` (`422`). L'ensemble de la suite compte **55 tests**.
