@@ -52,4 +52,22 @@ class Post extends Model
     {
         $query->where('is_published', true);
     }
+
+    /**
+     * Limit the query to the posts the given user is allowed to see.
+     */
+    public function scopeVisibleTo(Builder $query, ?User $user): void
+    {
+        if ($user?->isAdmin()) {
+            return;
+        }
+
+        $query->where(function (Builder $query) use ($user): void {
+            $query->where('is_published', true);
+
+            if ($user !== null) {
+                $query->orWhere('user_id', $user->id);
+            }
+        });
+    }
 }

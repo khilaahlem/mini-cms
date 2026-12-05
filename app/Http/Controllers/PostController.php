@@ -8,17 +8,23 @@ use App\Models\Category;
 use App\Models\Post;
 use App\Models\Tag;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 class PostController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        Gate::authorize('viewAny', Post::class);
+
         return view('posts.index', [
             'heading' => 'Tous les articles',
-            'posts' => Post::with('user', 'category', 'tags')->latest('id')->paginate(4),
+            'posts' => Post::visibleTo($request->user())
+                ->with('user', 'category', 'tags')
+                ->latest('id')
+                ->paginate(4),
         ]);
     }
 
@@ -56,6 +62,8 @@ class PostController extends Controller
 
     public function create(): View
     {
+        Gate::authorize('create', Post::class);
+
         return view('posts.create', [
             'categories' => Category::orderBy('name')->get(),
             'tags' => Tag::orderBy('name')->get(),
@@ -64,6 +72,8 @@ class PostController extends Controller
 
     public function store(StorePostRequest $request): RedirectResponse
     {
+        Gate::authorize('create', Post::class);
+
         $validated = $request->validated();
 
         $validated['is_published'] = $request->boolean('is_published');
@@ -80,6 +90,8 @@ class PostController extends Controller
 
     public function show(Post $post): View
     {
+        Gate::authorize('view', $post);
+
         $post->load('user', 'category', 'tags');
 
         $related = $post->category
