@@ -1,9 +1,12 @@
 <?php
 
 use App\Models\Post;
+use App\Models\User;
 
 beforeEach(function () {
     $this->withoutVite();
+    $this->user = User::factory()->create();
+    $this->actingAs($this->user);
 });
 
 function feedbackPostData(array $overrides = []): array
@@ -24,7 +27,7 @@ it('shows a success message after creating a post', function () {
 });
 
 it('shows a success message after deleting a post', function () {
-    $post = Post::factory()->create();
+    $post = Post::factory()->create(['user_id' => $this->user->id]);
 
     $this->followingRedirects()
         ->delete(route('posts.destroy', $post))

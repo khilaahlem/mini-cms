@@ -21,6 +21,7 @@ class Post extends Model
         'body',
         'is_published',
         'published_at',
+        'user_id',
         'category_id',
     ];
 

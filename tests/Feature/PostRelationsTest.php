@@ -51,12 +51,13 @@ it('replaces the tags of a post with sync', function () {
 });
 
 it('removes the pivot rows when a post is deleted', function () {
-    $post = Post::factory()->create();
+    $user = User::factory()->create();
+    $post = Post::factory()->create(['user_id' => $user->id]);
     $tag = Tag::factory()->create();
 
     $post->tags()->attach($tag);
 
-    $this->delete(route('posts.destroy', $post));
+    $this->actingAs($user)->delete(route('posts.destroy', $post));
 
     $this->assertDatabaseMissing('post_tag', ['post_id' => $post->id]);
     $this->assertDatabaseHas('tags', ['id' => $tag->id]);
