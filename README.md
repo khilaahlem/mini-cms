@@ -223,3 +223,93 @@ Codes d'erreur JSON à observer :
 ### Tests de l'API
 
 `tests/Feature/ApiTest.php` couvre les réponses paginées, les relations `whenLoaded`, les dates ISO 8601, les brouillons (`403`), les ressources inconnues (`404`) et la validation `per_page` (`422`). L'ensemble de la suite compte **55 tests**.
+
+## État actuel (session 14) : filtres, jetons Sanctum et écritures
+
+L'API devient complète : les lectures sont filtrables et les écritures sont protégées par des jetons Sanctum.
+
+### Filtres de lecture
+
+`GET /api/posts` accepte désormais :
+
+| Paramètre | Exemple | Effet |
+|---|---|---|
+| `category` | `?category=laravel` | articles dont la catégorie a ce slug |
+| `tag` | `?tag=securite` | articles liés au tag de ce slug |
+| `per_page` | `?per_page=5` | taille de page entre 1 et 50 |
+
+Les filtres `category` et `tag` se combinent. Un slug inconnu renvoie `200` avec une collection vide.
+
+```powershell
+curl.exe -s -H "Accept: application/json" "http://127.0.0.1:8000/api/posts?category=laravel"
+curl.exe -s -H "Accept: application/json" "http://127.0.0.1:8000/api/posts?tag=securite"
+curl.exe -s -H "Accept: application/json" "http://127.0.0.1:8000/api/posts?category=laravel&tag=securite"
+```
+
+### Routes complètes de l'API
+
+| Méthode | URI | Nom | Protection | Action |
+|---|---|---|---|---|
+| POST | `/api/login` | `api.login` | publique | `Api\AuthController@login` |
+| POST | `/api/logout` | `api.logout` | `auth:sanctum` | `Api\AuthController@logout` |
+| GET | `/api/posts` | `api.posts.index` | publique | `Api\PostController@index` |
+| POST | `/api/posts` | `api.posts.store` | `auth:sanctum` | `Api\PostController@store` |
+| GET | `/api/posts/{post}` | `api.posts.show` | publique | `Api\PostController@show` |
+| PUT/PATCH | `/api/posts/{post}` | `api.posts.update` | `auth:sanctum` | `Api\PostController@update` |
+| DELETE | `/api/posts/{post}` | `api.posts.destroy` | `auth:sanctum` | `Api\PostController@destroy` |
+| GET | `/api/categories` | `api.categories.index` | publique | `Api\CategoryController@index` |
+| GET | `/api/categories/{category}` | `api.categories.show` | publique | `Api\CategoryController@show` |
+
+### Jetons Sanctum
+
+1. `POST /api/login` valide les identifiants avec `ApiLoginRequest`, crée un jeton et renvoie :
+
+```json
+{
+  "message": "Connexion réussie.",
+  "token": "1|...",
+  "token_type": "Bearer",
+  "user": { "id": 1, "name": "Test User", "email": "test@example.com", "role": "admin" }
+}
+```
+
+2. Le client envoie ensuite l'en-tête `Authorization: Bearer <token>`.
+3. `POST /api/logout` supprime le jeton courant de `personal_access_tokens` ; il ne peut plus servir.
+
+Avec `curl.exe`, on peut écrire le corps JSON dans un fichier pour éviter les problèmes de guillemets de PowerShell :
+
+```powershell
+# login.json contient {"email":"test@example.com","password":"password"}
+$login = curl.exe -s -H "Accept: application/json" -H "Content-Type: application/json" `
+    --data-binary "@login.json" http://127.0.0.1:8000/api/login | ConvertFrom-Json
+$token = $login.token
+
+curl.exe -s -H "Accept: application/json" -H "Authorization: Bearer $token" `
+    http://127.0.0.1:8000/api/posts
+```
+
+Avec Postman :
+
+1. Créer une requête `POST /api/login`, onglet **Body → raw → JSON**, avec `email` et `password`.
+2. Dans l'onglet **Tests** de cette requête : `pm.collectionVariables.set("token", pm.response.json().token);`.
+3. Sur les requêtes d'écriture, choisir **Authorization → Bearer Token** et saisir `{{token}}`.
+4. Tester `POST /api/posts`, `PUT /api/posts/{id}` puis `DELETE /api/posts/{id}`.
+
+### Écritures et autorisations
+
+- `POST /api/posts` crée un article pour l'utilisateur du jeton (`user_id` automatique) et renvoie `201`.
+- `PUT/PATCH /api/posts/{post}` et `DELETE /api/posts/{post}` réutilisent `UpdatePostRequest` et `PostPolicy`.
+- Un auteur ne peut modifier ou supprimer que ses propres articles ; un administrateur peut gérer tous les articles.
+
+| Situation | Statut | Exemple |
+|---|---|---|
+| Aucun jeton sur une route protégée | `401` | `{"message":"Unauthenticated."}` |
+| Auteur qui vise l'article d'un autre | `403` | `{"message":"This action is unauthorized."}` |
+| Titre, slug ou corps invalide | `422` | `{"message":"...","errors":{...}}` |
+| Identifiants de connexion invalides | `422` | `{"errors":{"email":["Ces identifiants ne correspondent pas..."]}}` |
+
+### Tests de la session 14
+
+- `tests/Feature/ApiTest.php` : lectures, relations, dates, filtres `category`/`tag`, erreurs `404`/`422`.
+- `tests/Feature/ApiWriteTest.php` : jetons à la connexion, révocation à la déconnexion, `Sanctum::actingAs`, `401`, `403`, `422`, création, modification et suppression.
+- Suite complète : **71 tests**.
