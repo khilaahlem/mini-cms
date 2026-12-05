@@ -3,10 +3,14 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StorePostRequest;
+use App\Http\Requests\UpdatePostRequest;
 use App\Http\Resources\PostResource;
 use App\Models\Post;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 
 class PostController extends Controller
@@ -56,5 +60,56 @@ class PostController extends Controller
         $post->load('user', 'category', 'tags');
 
         return new PostResource($post);
+    }
+
+    /**
+     * Store a newly created post for the authenticated author.
+     */
+    public function store(StorePostRequest $request): JsonResponse
+    {
+        Gate::authorize('create', Post::class);
+
+        $validated = $request->validated();
+        $validated['is_published'] = $request->boolean('is_published');
+        $validated['published_at'] = $validated['is_published'] ? now() : null;
+
+        $post = Post::create(array_merge(
+            Arr::except($validated, ['tags']),
+            ['user_id' => $request->user()->id],
+        ));
+        $post->tags()->sync($validated['tags'] ?? []);
+        $post->load('user', 'category', 'tags');
+
+        return (new PostResource($post))->response()->setStatusCode(201);
+    }
+
+    /**
+     * Update the given post.
+     */
+    public function update(UpdatePostRequest $request, Post $post): PostResource
+    {
+        Gate::authorize('update', $post);
+
+        $validated = $request->validated();
+        $validated['is_published'] = $request->boolean('is_published');
+        $validated['published_at'] = $validated['is_published'] ? ($post->published_at ?? now()) : null;
+
+        $post->update(Arr::except($validated, ['tags']));
+        $post->tags()->sync($validated['tags'] ?? []);
+        $post->load('user', 'category', 'tags');
+
+        return new PostResource($post);
+    }
+
+    /**
+     * Delete the given post.
+     */
+    public function destroy(Post $post): JsonResponse
+    {
+        Gate::authorize('delete', $post);
+
+        $post->delete();
+
+        return response()->json(['message' => 'Article supprimé.']);
     }
 }
