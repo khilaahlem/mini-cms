@@ -118,3 +118,62 @@ it('ignores the Accept header for the JSON API prefix', function () {
         ->assertOk()
         ->assertHeader('content-type', 'application/json');
 });
+
+it('filters the posts by category slug', function () {
+    $otherCategory = Category::factory()->create(['name' => 'PHP', 'slug' => 'php']);
+    $phpPost = Post::factory()->published()->create([
+        'title' => 'Article PHP',
+        'user_id' => $this->owner->id,
+        'category_id' => $otherCategory->id,
+    ]);
+
+    $this->getJson('/api/posts?category=laravel')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.title', 'Article publie')
+        ->assertJsonMissing(['title' => $phpPost->title]);
+});
+
+it('filters the posts by tag slug', function () {
+    $otherTag = Tag::factory()->create(['name' => 'PHP', 'slug' => 'php']);
+    $taggedPost = Post::factory()->published()->create([
+        'title' => 'Article avec le tag PHP',
+        'user_id' => $this->owner->id,
+    ]);
+    $taggedPost->tags()->sync([$otherTag->id]);
+
+    $this->getJson('/api/posts?tag=api')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.title', 'Article publie')
+        ->assertJsonMissing(['title' => $taggedPost->title]);
+});
+
+it('combines the category and tag filters', function () {
+    $phpCategory = Category::factory()->create(['name' => 'PHP', 'slug' => 'php']);
+    $phpTag = Tag::factory()->create(['name' => 'PHP', 'slug' => 'php']);
+    $matching = Post::factory()->published()->create([
+        'title' => 'Article PHP filtre',
+        'user_id' => $this->owner->id,
+        'category_id' => $phpCategory->id,
+    ]);
+    $matching->tags()->sync([$phpTag->id]);
+    $mismatch = Post::factory()->published()->create([
+        'title' => 'Article PHP sans tag',
+        'user_id' => $this->owner->id,
+        'category_id' => $phpCategory->id,
+    ]);
+
+    $this->getJson('/api/posts?category=php&tag=php')
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.title', 'Article PHP filtre')
+        ->assertJsonMissing(['title' => $mismatch->title]);
+});
+
+it('returns an empty collection for an unknown category filter', function () {
+    $this->getJson('/api/posts?category=inconnue')
+        ->assertOk()
+        ->assertJsonCount(0, 'data')
+        ->assertJsonPath('meta.total', 0);
+});

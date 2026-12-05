@@ -18,10 +18,26 @@ class PostController extends Controller
     {
         $validated = $request->validate([
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:50'],
+            'category' => ['sometimes', 'string', 'max:255'],
+            'tag' => ['sometimes', 'string', 'max:255'],
         ]);
 
         $posts = Post::query()
             ->visibleTo($request->user())
+            ->when(
+                $validated['category'] ?? null,
+                fn ($query, string $slug) => $query->whereHas(
+                    'category',
+                    fn ($category) => $category->where('slug', $slug),
+                ),
+            )
+            ->when(
+                $validated['tag'] ?? null,
+                fn ($query, string $slug) => $query->whereHas(
+                    'tags',
+                    fn ($tag) => $tag->where('slug', $slug),
+                ),
+            )
             ->with('user', 'category', 'tags')
             ->latest('published_at')
             ->latest('id')
