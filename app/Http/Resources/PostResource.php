@@ -19,11 +19,7 @@ class PostResource extends JsonResource
             'title' => $this->title,
             'slug' => $this->slug,
             'excerpt' => $this->excerpt,
-            'body' => $this->body,
-            'is_published' => $this->is_published,
             'published_at' => $this->published_at?->toIso8601String(),
-            'created_at' => $this->created_at?->toIso8601String(),
-            'updated_at' => $this->updated_at?->toIso8601String(),
             'author' => $this->whenLoaded('user', fn () => $this->user ? [
                 'id' => $this->user->id,
                 'name' => $this->user->name,
@@ -31,11 +27,7 @@ class PostResource extends JsonResource
             'category' => $this->whenLoaded('category', fn () => $this->category
                 ? new CategoryResource($this->category)
                 : null),
-            'tags' => $this->whenLoaded('tags', fn () => $this->tags->map(fn ($tag) => [
-                'id' => $tag->id,
-                'name' => $tag->name,
-                'slug' => $tag->slug,
-            ])->values()),
+            'url' => route('posts.show', $this->resource),
         ];
     }
 }

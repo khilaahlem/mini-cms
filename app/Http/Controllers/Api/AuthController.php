@@ -3,42 +3,36 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\ApiLoginRequest;
-use App\Http\Resources\UserResource;
+use App\Http\Requests\LoginRequest;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Laravel\Sanctum\PersonalAccessToken;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    /**
-     * Issue a Sanctum token for valid credentials.
-     */
-    public function login(ApiLoginRequest $request): JsonResponse
+    public function login(LoginRequest $request): JsonResponse
     {
-        $user = $request->authenticate();
+        $user = User::where('email', $request->validated('email'))->first();
 
-        $token = $user->createToken($request->input('device_name') ?: 'api');
-
-        return response()->json([
-            'message' => 'Connexion réussie.',
-            'token' => $token->plainTextToken,
-            'token_type' => 'Bearer',
-            'user' => new UserResource($user),
-        ]);
-    }
-
-    /**
-     * Revoke the token used to authenticate the request.
-     */
-    public function logout(Request $request): JsonResponse
-    {
-        $token = $request->user()->currentAccessToken();
-
-        if ($token instanceof PersonalAccessToken) {
-            $token->delete();
+        if ($user === null || ! Hash::check($request->validated('password'), $user->password)) {
+            throw ValidationException::withMessages([
+                'email' => 'Ces identifiants ne correspondent à aucun compte.',
+            ]);
         }
 
-        return response()->json(['message' => 'Déconnexion réussie.']);
+        return response()->json([
+            'token' => $user->createToken('api')->plainTextToken,
+            'token_type' => 'Bearer',
+        ], 201);
+    }
+
+    public function logout(Request $request): Response
+    {
+        $request->user()->currentAccessToken()->delete();
+
+        return response()->noContent();
     }
 }

@@ -1,8 +1,9 @@
-<?php
+﻿<?php
 
 return [
     'array' => 'Le champ :attribute doit être une liste.',
     'boolean' => 'Le champ :attribute doit être vrai ou faux.',
+    'confirmed' => 'La confirmation du champ :attribute ne correspond pas.',
     'email' => 'Le champ :attribute doit être une adresse e-mail valide.',
     'exists' => 'La valeur sélectionnée pour le champ :attribute est invalide.',
     'integer' => 'Le champ :attribute doit être un nombre entier.',
@@ -25,12 +26,14 @@ return [
 
     'attributes' => [
         'body' => 'contenu',
+        'category' => 'catégorie',
         'category_id' => 'catégorie',
         'email' => 'adresse e-mail',
         'excerpt' => 'extrait',
         'is_published' => 'publication',
         'name' => 'nom',
         'password' => 'mot de passe',
+        'per_page' => 'nombre par page',
         'slug' => 'slug',
         'tags' => 'tags',
         'tags.*' => 'tag',

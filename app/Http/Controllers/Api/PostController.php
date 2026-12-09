@@ -3,113 +3,91 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\IndexPostRequest;
 use App\Http\Requests\StorePostRequest;
 use App\Http\Requests\UpdatePostRequest;
 use App\Http\Resources\PostResource;
 use App\Models\Post;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 
 class PostController extends Controller
 {
     /**
-     * Display a paginated list of the posts visible to the caller.
+     * Display a listing of the resource.
      */
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(IndexPostRequest $request): AnonymousResourceCollection
     {
-        $validated = $request->validate([
-            'per_page' => ['sometimes', 'integer', 'min:1', 'max:50'],
-            'category' => ['sometimes', 'string', 'max:255'],
-            'tag' => ['sometimes', 'string', 'max:255'],
-        ]);
+        $perPage = (int) ($request->validated('per_page') ?? 5);
 
-        $posts = Post::query()
-            ->visibleTo($request->user())
-            ->when(
-                $validated['category'] ?? null,
-                fn ($query, string $slug) => $query->whereHas(
-                    'category',
-                    fn ($category) => $category->where('slug', $slug),
-                ),
-            )
-            ->when(
-                $validated['tag'] ?? null,
-                fn ($query, string $slug) => $query->whereHas(
-                    'tags',
-                    fn ($tag) => $tag->where('slug', $slug),
-                ),
-            )
-            ->with('user', 'category', 'tags')
-            ->latest('published_at')
+        $posts = Post::published()
+            ->with('user', 'category')
+            ->when($request->validated('category'), fn (Builder $query, string $slug) => $query->whereRelation('category', 'slug', $slug))
+            ->when($request->validated('tag'), fn (Builder $query, string $slug) => $query->whereRelation('tags', 'slug', $slug))
             ->latest('id')
-            ->paginate($validated['per_page'] ?? 10);
+            ->paginate($perPage)
+            ->withQueryString();
 
         return PostResource::collection($posts);
     }
 
     /**
-     * Display a single post.
+     * Store a newly created resource in storage.
+     */
+    public function store(StorePostRequest $request): JsonResponse
+    {
+        $validated = $request->validated();
+
+        $validated['is_published'] = $request->boolean('is_published');
+        $validated['published_at'] = $validated['is_published'] ? now() : null;
+
+        $post = $request->user()->posts()->create(Arr::except($validated, ['tags']));
+        $post->tags()->sync($validated['tags'] ?? []);
+
+        return (new PostResource($post->load('user', 'category')))
+            ->response()
+            ->setStatusCode(201);
+    }
+
+    /**
+     * Display the specified resource.
      */
     public function show(Post $post): PostResource
     {
         Gate::authorize('view', $post);
 
-        $post->load('user', 'category', 'tags');
-
-        return new PostResource($post);
+        return new PostResource($post->load('user', 'category'));
     }
 
     /**
-     * Store a newly created post for the authenticated author.
-     */
-    public function store(StorePostRequest $request): JsonResponse
-    {
-        Gate::authorize('create', Post::class);
-
-        $validated = $request->validated();
-        $validated['is_published'] = $request->boolean('is_published');
-        $validated['published_at'] = $validated['is_published'] ? now() : null;
-
-        $post = Post::create(array_merge(
-            Arr::except($validated, ['tags']),
-            ['user_id' => $request->user()->id],
-        ));
-        $post->tags()->sync($validated['tags'] ?? []);
-        $post->load('user', 'category', 'tags');
-
-        return (new PostResource($post))->response()->setStatusCode(201);
-    }
-
-    /**
-     * Update the given post.
+     * Update the specified resource in storage.
      */
     public function update(UpdatePostRequest $request, Post $post): PostResource
     {
-        Gate::authorize('update', $post);
-
         $validated = $request->validated();
+
         $validated['is_published'] = $request->boolean('is_published');
         $validated['published_at'] = $validated['is_published'] ? ($post->published_at ?? now()) : null;
 
         $post->update(Arr::except($validated, ['tags']));
         $post->tags()->sync($validated['tags'] ?? []);
-        $post->load('user', 'category', 'tags');
 
-        return new PostResource($post);
+        return new PostResource($post->load('user', 'category'));
     }
 
     /**
-     * Delete the given post.
+     * Remove the specified resource from storage.
      */
-    public function destroy(Post $post): JsonResponse
+    public function destroy(Post $post): Response
     {
         Gate::authorize('delete', $post);
 
         $post->delete();
 
-        return response()->json(['message' => 'Article supprimé.']);
+        return response()->noContent();
     }
 }

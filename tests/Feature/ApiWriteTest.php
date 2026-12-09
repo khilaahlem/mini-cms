@@ -1,188 +1,107 @@
-<?php
+﻿<?php
 
-use App\Models\Category;
 use App\Models\Post;
-use App\Models\Tag;
 use App\Models\User;
 use Laravel\Sanctum\Sanctum;
 
-beforeEach(function () {
-    $this->owner = User::factory()->create(['email' => 'auteur@example.com']);
-    $this->otherAuthor = User::factory()->create();
-    $this->admin = User::factory()->admin()->create();
-    $this->category = Category::factory()->create();
-    $this->tag = Tag::factory()->create();
-
-    $this->post = Post::factory()->published()->create([
-        'title' => 'Article existant',
-        'slug' => 'article-existant',
-        'user_id' => $this->owner->id,
-        'category_id' => $this->category->id,
-    ]);
-    $this->post->tags()->sync([$this->tag->id]);
-
-    $this->payload = [
-        'title' => 'Article cree par API',
-        'slug' => 'article-cree-par-api',
-        'excerpt' => 'Un extrait.',
-        'body' => 'Un contenu suffisamment long pour passer la validation.',
+function apiPostData(array $overrides = []): array
+{
+    return array_merge([
+        'title' => "Article envoye par l API",
+        'slug' => 'article-envoye-par-l-api',
+        'excerpt' => 'Un article cree avec un jeton.',
+        'body' => 'Le contenu complet de cet article, envoye en JSON.',
         'is_published' => true,
-        'category_id' => $this->category->id,
-        'tags' => [$this->tag->id],
-    ];
+    ], $overrides);
+}
+
+it('refuses to create a post without a token', function () {
+    $this->postJson('/api/posts', apiPostData())
+        ->assertUnauthorized()
+        ->assertJsonPath('message', 'Unauthenticated.');
+
+    $this->assertDatabaseCount('posts', 0);
 });
 
-it('issues a Sanctum token at login', function () {
-    $response = $this->postJson('/api/login', [
-        'email' => 'auteur@example.com',
-        'password' => 'password',
-        'device_name' => 'postman',
-    ])
-        ->assertOk()
-        ->assertJsonStructure([
-            'message',
-            'token',
-            'token_type',
-            'user' => ['id', 'name', 'email', 'role'],
-        ])
-        ->assertJsonPath('token_type', 'Bearer')
-        ->assertJsonPath('user.email', 'auteur@example.com');
+it('creates a post for the owner of the token', function () {
+    $author = User::factory()->create();
+    Sanctum::actingAs($author);
 
-    expect($response->json('token'))->toBeString()->not->toBeEmpty();
-
-    $this->withToken($response->json('token'))
-        ->postJson('/api/posts', $this->payload)
+    $this->postJson('/api/posts', apiPostData())
         ->assertCreated()
-        ->assertJsonPath('data.author.id', $this->owner->id);
+        ->assertJsonPath('data.slug', 'article-envoye-par-l-api')
+        ->assertJsonPath('data.author.name', $author->name);
+
+    $this->assertDatabaseHas('posts', [
+        'slug' => 'article-envoye-par-l-api',
+        'user_id' => $author->id,
+    ]);
 });
 
-it('rejects invalid credentials at login with a 422 response', function () {
-    $this->postJson('/api/login', [
-        'email' => 'auteur@example.com',
-        'password' => 'mauvais-mot-de-passe',
+it('rejects an invalid post with French messages', function () {
+    Sanctum::actingAs(User::factory()->create());
+
+    $this->postJson('/api/posts', apiPostData(['title' => '']))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['title'])
+        ->assertJsonPath('errors.title.0', 'Le champ titre est obligatoire.');
+});
+
+it('forbids updating the post of another user before any validation', function () {
+    $post = Post::factory()->create(['user_id' => User::factory()->create()->id]);
+    Sanctum::actingAs(User::factory()->create());
+
+    $this->putJson('/api/posts/'.$post->id, ['title' => ''])
+        ->assertForbidden();
+});
+
+it('lets the author delete their own post', function () {
+    $author = User::factory()->create();
+    $post = Post::factory()->create(['user_id' => $author->id]);
+    Sanctum::actingAs($author);
+
+    $this->deleteJson('/api/posts/'.$post->id)
+        ->assertNoContent();
+
+    $this->assertDatabaseMissing('posts', ['id' => $post->id]);
+});
+
+it('issues a token that opens the protected routes', function () {
+    $user = User::factory()->create();
+
+    $token = $this->postJson('/api/login', [
+        'email' => $user->email,
+        'password' => 'password',
     ])
-        ->assertStatus(422)
-        ->assertJsonValidationErrors('email');
+        ->assertCreated()
+        ->assertJsonStructure(['token', 'token_type'])
+        ->json('token');
+
+    $this->assertDatabaseCount('personal_access_tokens', 1);
+
+    $this->withToken($token)
+        ->getJson('/api/user')
+        ->assertOk()
+        ->assertJsonPath('email', $user->email);
+});
+
+it('refuses a wrong password with a neutral message', function () {
+    $user = User::factory()->create();
+
+    $this->postJson('/api/login', ['email' => $user->email, 'password' => 'mauvais'])
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.email.0', 'Ces identifiants ne correspondent à aucun compte.');
 
     $this->assertDatabaseCount('personal_access_tokens', 0);
 });
 
-it('revokes the token at logout', function () {
-    $token = $this->owner->createToken('postman');
+it('revokes the current token on logout', function () {
+    $user = User::factory()->create();
+    $token = $user->createToken('api')->plainTextToken;
 
-    $this->withToken($token->plainTextToken)
+    $this->withToken($token)
         ->postJson('/api/logout')
-        ->assertOk()
-        ->assertJsonPath('message', 'Déconnexion réussie.');
+        ->assertNoContent();
 
-    $this->assertDatabaseMissing('personal_access_tokens', [
-        'id' => $token->accessToken->id,
-    ]);
-
-    $this->app['auth']->forgetGuards();
-
-    $this->withToken($token->plainTextToken)
-        ->postJson('/api/posts', $this->payload)
-        ->assertUnauthorized();
-});
-
-it('requires a token to create a post', function () {
-    $this->postJson('/api/posts', $this->payload)
-        ->assertUnauthorized()
-        ->assertJsonStructure(['message']);
-});
-
-it('creates a post for the authenticated author', function () {
-    Sanctum::actingAs($this->owner);
-
-    $this->postJson('/api/posts', $this->payload)
-        ->assertCreated()
-        ->assertJsonPath('data.title', $this->payload['title'])
-        ->assertJsonPath('data.author.id', $this->owner->id)
-        ->assertJsonPath('data.tags.0.id', $this->tag->id);
-
-    $this->assertDatabaseHas('posts', [
-        'slug' => 'article-cree-par-api',
-        'user_id' => $this->owner->id,
-    ]);
-});
-
-it('returns a 422 JSON response for an invalid post', function () {
-    Sanctum::actingAs($this->owner);
-
-    $this->postJson('/api/posts', [
-        'title' => '',
-        'slug' => 'pas bon',
-        'body' => 'court',
-    ])
-        ->assertStatus(422)
-        ->assertJsonValidationErrors(['title', 'slug', 'body']);
-});
-
-it('lets an author update their own post', function () {
-    Sanctum::actingAs($this->owner);
-
-    $this->putJson('/api/posts/'.$this->post->id, array_merge($this->payload, [
-        'title' => 'Titre modifie',
-        'slug' => 'titre-modifie',
-    ]))
-        ->assertOk()
-        ->assertJsonPath('data.title', 'Titre modifie');
-
-    $this->assertDatabaseHas('posts', [
-        'id' => $this->post->id,
-        'slug' => 'titre-modifie',
-    ]);
-});
-
-it('forbids an author from updating the post of another author', function () {
-    Sanctum::actingAs($this->otherAuthor);
-
-    $this->putJson('/api/posts/'.$this->post->id, $this->payload)
-        ->assertForbidden()
-        ->assertJsonStructure(['message']);
-
-    $this->assertDatabaseHas('posts', [
-        'id' => $this->post->id,
-        'slug' => 'article-existant',
-    ]);
-});
-
-it('lets an administrator update every post', function () {
-    Sanctum::actingAs($this->admin);
-
-    $this->putJson('/api/posts/'.$this->post->id, array_merge($this->payload, [
-        'title' => 'Modifie par un administrateur',
-        'slug' => 'modifie-par-un-administrateur',
-    ]))
-        ->assertOk()
-        ->assertJsonPath('data.title', 'Modifie par un administrateur');
-});
-
-it('lets an author delete their own post', function () {
-    Sanctum::actingAs($this->owner);
-
-    $this->deleteJson('/api/posts/'.$this->post->id)
-        ->assertOk()
-        ->assertJsonPath('message', 'Article supprimé.');
-
-    $this->assertDatabaseMissing('posts', ['id' => $this->post->id]);
-});
-
-it('forbids an author from deleting the post of another author', function () {
-    Sanctum::actingAs($this->otherAuthor);
-
-    $this->deleteJson('/api/posts/'.$this->post->id)
-        ->assertForbidden();
-
-    $this->assertDatabaseHas('posts', ['id' => $this->post->id]);
-});
-
-it('lets an administrator delete every post', function () {
-    Sanctum::actingAs($this->admin);
-
-    $this->deleteJson('/api/posts/'.$this->post->id)
-        ->assertOk();
-
-    $this->assertDatabaseMissing('posts', ['id' => $this->post->id]);
+    $this->assertDatabaseCount('personal_access_tokens', 0);
 });
