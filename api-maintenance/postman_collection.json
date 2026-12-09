@@ -1,0 +1,147 @@
+{
+  "info": {
+    "name": "API Maintenance",
+    "_postman_id": "b1e1c1a0-0000-4000-8000-000000000001",
+    "description": "Collection pour l'API de gestion de maintenance (Session 15).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:8000" },
+    { "key": "token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"password\"\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/login", "host": ["{{base_url}}"], "path": ["api", "login"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var json = pm.response.json();",
+                  "if (json.token) { pm.collectionVariables.set('token', json.token); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/api/logout", "host": ["{{base_url}}"], "path": ["api", "logout"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Interventions",
+      "item": [
+        {
+          "name": "List interventions",
+          "request": {
+            "method": "GET",
+            "header": [ { "key": "Accept", "value": "application/json" } ],
+            "url": {
+              "raw": "{{base_url}}/api/interventions?equipment=compresseur-d-air",
+              "host": ["{{base_url}}"],
+              "path": ["api", "interventions"],
+              "query": [ { "key": "equipment", "value": "compresseur-d-air" } ]
+            }
+          }
+        },
+        {
+          "name": "Show intervention",
+          "request": {
+            "method": "GET",
+            "header": [ { "key": "Accept", "value": "application/json" } ],
+            "url": { "raw": "{{base_url}}/api/interventions/1", "host": ["{{base_url}}"], "path": ["api", "interventions", "1"] }
+          }
+        },
+        {
+          "name": "Create intervention",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Fuite sur compresseur\",\n  \"description\": \"Fuite d'air detectee au niveau du raccord principal.\",\n  \"priority\": \"high\",\n  \"status\": \"open\",\n  \"estimated_cost\": 250,\n  \"reported_at\": \"2026-12-01\",\n  \"resolved_at\": null,\n  \"is_urgent\": true,\n  \"equipment_id\": 2,\n  \"tags\": [1, 2]\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/interventions", "host": ["{{base_url}}"], "path": ["api", "interventions"] }
+          }
+        },
+        {
+          "name": "Update intervention",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Fuite sur compresseur (diagnostic fait)\",\n  \"status\": \"in_progress\",\n  \"estimated_cost\": 300\n}"
+            },
+            "url": { "raw": "{{base_url}}/api/interventions/1", "host": ["{{base_url}}"], "path": ["api", "interventions", "1"] }
+          }
+        },
+        {
+          "name": "Delete intervention",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/api/interventions/1", "host": ["{{base_url}}"], "path": ["api", "interventions", "1"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Equipment",
+      "item": [
+        {
+          "name": "List equipment",
+          "request": {
+            "method": "GET",
+            "header": [ { "key": "Accept", "value": "application/json" } ],
+            "url": { "raw": "{{base_url}}/api/equipment", "host": ["{{base_url}}"], "path": ["api", "equipment"] }
+          }
+        },
+        {
+          "name": "Show equipment",
+          "request": {
+            "method": "GET",
+            "header": [ { "key": "Accept", "value": "application/json" } ],
+            "url": { "raw": "{{base_url}}/api/equipment/1", "host": ["{{base_url}}"], "path": ["api", "equipment", "1"] }
+          }
+        }
+      ]
+    }
+  ]
+}
