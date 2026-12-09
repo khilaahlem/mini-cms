@@ -163,5 +163,8 @@ Les routes API ne partagent pas l'état de session du navigateur : un client mob
 - Installation (commandes Bash et PowerShell)
 - Comptes de test (admin@example.com / tech@example.com, mot de passe password)
 - API : tableau des 9 endpoints, authentification par jeton Bearer, codes d’erreur (200/201/204/401/403/404/422), exemple curl.exe
-- Captures d’écran (![API Maintenance - Postman](screenshots/api.png))
+- Captures d’écran (![API Maintenance - Postman]("C:\dev\ahlem-khila\mini-cms\api-maintenance\screenshots\Screenshot 2026-12-09 233637.png"))
+- Captures d’écran (![API Maintenance - Postman]("C:\dev\ahlem-khila\mini-cms\api-maintenance\screenshots\Screenshot 2026-12-09 233645.png"))
+- Captures d’écran (![API Maintenance - Postman]("C:\dev\ahlem-khila\mini-cms\api-maintenance\screenshots\Screenshot 2026-12-09 233658.png"))
+- Captures d’écran (![API Maintenance - Postman]("C:\dev\ahlem-khila\mini-cms\api-maintenance\screenshots\Screenshot 2026-12-09 233705.png"))
 - Choix d’architecture (3 paragraphes : Policy, preventLazyLoading, jetons Sanctum)
