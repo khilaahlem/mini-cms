@@ -36,5 +36,10 @@
 
             <button type="submit" class="w-full rounded-md bg-indigo-600 px-5 py-2.5 font-medium text-white hover:bg-indigo-700">Se connecter</button>
         </form>
+
+        <p class="mt-4 text-center text-sm text-gray-600">
+            Pas encore de compte ?
+            <a href="{{ route('register') }}" class="font-medium text-indigo-600 hover:text-indigo-500">S'inscrire</a>
+        </p>
     </div>
 </x-layout>

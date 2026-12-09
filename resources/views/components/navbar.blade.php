@@ -24,6 +24,7 @@
                 </form>
             @else
                 <x-nav-link to="login">Connexion</x-nav-link>
+                <x-nav-link to="register">Inscription</x-nav-link>
             @endauth
         </div>
     </nav>
